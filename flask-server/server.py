@@ -11,6 +11,7 @@ from io import StringIO
 from flask import send_file
 from flask import send_from_directory
 import os
+from pathlib import Path
 
 import plotly.express as px
 from plotly.io import to_json
@@ -194,14 +195,28 @@ def generate_lowest_20(pred_results):
     
     return to_json(fig2, engine="orjson")
 
+# Paths are relative to the repository, so the server runs on any machine.
+# Override with MOA_ROOT if the model files live elsewhere.
+ROOT = Path(os.getenv("MOA_ROOT", Path(__file__).resolve().parent.parent))
+NN_DIR = ROOT / "autoencoder + neural network"
+
+nn_models = None
+
+
 def load_models():
-    global encoderGene, encoderCell, sub
+    """Load the two encoders, the submission template and the 21 fold models once."""
+    global encoderGene, encoderCell, sub, nn_models
     if encoderGene is None:
-        encoderGene = load_model("D:\\graduation project\\Graduation Project (MOA)\\autoencoder + neural network\\encoders_gene_features.h5")
+        encoderGene = load_model(str(NN_DIR / "encoders_gene_features.h5"), compile=False)
     if encoderCell is None:
-        encoderCell = load_model("D:\\graduation project\\Graduation Project (MOA)\\autoencoder + neural network\\encoders_cell_features.h5")
+        encoderCell = load_model(str(NN_DIR / "encoders_cell_features.h5"), compile=False)
     if sub is None:
-        sub = pd.read_csv("D:\graduation project\Graduation Project (MOA)\sample_submission.csv")
+        sub = pd.read_csv(ROOT / "sample_submission.csv")
+    if nn_models is None:
+        nn_models = [
+            load_model(str(path), compile=False)
+            for path in sorted((NN_DIR / "models").glob("*.h5"))
+        ]
 
 def preprocessData(inputData):
     load_models()
@@ -255,17 +270,10 @@ def upload_file():
 
     new_data = preprocessData(data)
 
-    directory = "D:\\graduation project\\Graduation Project (MOA)\\autoencoder + neural network\\models" 
-    file_paths = []
-
-    for filename in os.listdir(directory):
-        file_path = os.path.join(directory, filename)
-        file_paths.append(file_path)
-
+    # Ensemble: average the 21 networks (3 seeds x 7 folds).
     y_pred = np.zeros((new_data.shape[0], 206))
-    for i in file_paths:
-        model = load_model(i)
-        y_pred += model.predict(new_data) / (21)
+    for model in nn_models:
+        y_pred += model.predict(new_data) / len(nn_models)
 
     print('DONE PREDICTION')
     end_time = time.time()
