@@ -19,9 +19,8 @@ Built on the Kaggle [Mechanisms of Action (MoA) Prediction](https://www.kaggle.c
 ```mermaid
 flowchart LR
     U[Researcher] --> FE[Next.js web app<br/>upload · results · insights]
-    FE -->|HTTP :5000| API[Flask API]
     subgraph Inference["Flask server"]
-        API --> PP[Preprocess<br/>label-encode cp_type / time / dose]
+        API[Flask API] --> PP[Preprocess<br/>label-encode cp_type / time / dose]
         PP --> EG[Gene encoder<br/>772 → 420]
         PP --> EC[Cell encoder<br/>100 → 75]
         EG & EC --> X[498 features]
@@ -30,6 +29,7 @@ flowchart LR
         AVG --> OUT[206 MoA probabilities]
         OUT --> VIZ[Plotly charts<br/>top / lowest 20 MoAs,<br/>feature distributions]
     end
+    FE -->|HTTP :5000| API
     OUT --> CSV[(prediction.csv)]
 ```
 
